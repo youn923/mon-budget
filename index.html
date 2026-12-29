@@ -64,12 +64,13 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:10px 0 10
 .rec{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}.rec select{grid-column:1/-1}
 #toast{position:fixed;left:14px;right:14px;bottom:calc(80px + env(safe-area-inset-bottom,0px));margin:auto;max-width:480px;background:var(--ink);color:var(--on);border-radius:10px;padding:6px 8px 6px 16px;z-index:9;display:flex;align-items:center;justify-content:space-between;min-height:52px}
 #toast button{font-weight:600;text-decoration:underline}
+.flt{margin-bottom:14px}.fl{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding:3px 14px}.fl::-webkit-scrollbar{display:none}.fl button{flex:none;background:var(--card);border:1px solid var(--line);border-radius:22px;font-size:15px}.fl [aria-pressed=true]{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:600}.flt p{margin-top:10px}
 @media(min-width:1000px){body{padding:22px 32px 48px 252px}main,#st{max-width:1160px!important;margin-inline:auto}
 nav{inset:0 auto 0 0;width:220px;padding:26px 12px;border-top:0;border-right:1px solid var(--line)}nav::before{content:"Mon budget";display:block;font-size:20px;font-weight:600;padding:0 12px 20px}
 nav div{grid-template-columns:minmax(0,1fr);gap:4px}nav button{display:flex;justify-content:flex-start;gap:12px;font-size:15px;padding:0 12px;min-height:46px}nav button:hover,.soft:hover,.pick:hover{background:var(--line)}nav [aria-current]{background:var(--strip)}.pick:has(:checked):hover{background:var(--acc)}button.li:hover b{text-decoration:underline}
-main{columns:2;column-gap:16px}.card{break-inside:avoid;margin-bottom:16px}main>.top{column-span:all}main:has(form),main:has(#wait){columns:1}main:has(form) .card{max-width:640px}
+main{columns:2;column-gap:16px}.card{break-inside:avoid;margin-bottom:16px}main>.top,main>.flt{column-span:all}main:has(form),main:has(#wait){columns:1}main:has(form) .card{max-width:640px}
 main:has(.tight){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}main:has(.tight)>.top{grid-column:1/-1;margin:0}main:has(.tight)>.card{margin:0}
-#toast{left:252px;right:32px;bottom:28px}}
+.fl{flex-wrap:wrap;margin:0;padding:0}.fl button:hover:not([aria-pressed=true]){background:var(--line)}#toast{left:252px;right:32px;bottom:28px}}
 .tight .li{min-height:0;border:0;padding-block:4px}
 #st{position:sticky;top:env(safe-area-inset-top,0px);z-index:4;max-width:640px;margin:0 auto 10px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;font-size:14px;color:var(--ok)}
 #st.wait{color:var(--mute)}#st.ko{color:var(--on);background:var(--bad);border-radius:8px;padding:4px 6px 4px 12px;font-weight:600}
@@ -161,9 +162,15 @@ function recs(m){if(!S.recs.length)return'';return card('Chaque mois',S.recs.map
  :`<div class="li"><span>${esc(r.l)}<small>${inn?'À recevoir':'À payer'}${a?' : '+eur(a):''}</small></span><button class="prim" data-rec="${esc(r.id)}">${inn?'Reçu':'Payé'}</button></div>`}).join(''))}
 function debts(){const L=[['me','On me doit','On m\'a rendu'],['moi','Je dois','J\'ai rendu']].map(([k,t,b])=>[k,t,b,owed(k)]).filter(x=>x[3].length);
  return card('Dettes',L.map(([k,t,b,o],i)=>`<div class="top" style="margin:${i?'18px':'0'} 0 6px;min-height:0"><b>${t}</b><b class="num">${eur(o.reduce((a,x)=>a+x.a,0))}</b></div>${o.map(x=>`<div class="li debt"><button class="fix" data-fix="${k}" data-p2="${esc(x.n)}">${esc(x.n)}<small>${eur(x.a)}</small></button><button class="soft" data-${k==='me'?'back':'repay'}="${esc(x.n)}">${b}</button></div>`).join('')}`).join('')+(L.length?'<p class="mute" style="margin-top:12px">Appuie sur un nom pour corriger le montant.</p>':'<p class="mute">Aucune dette en cours.</p>'))}
-function moves(m){const l=inM(m);if(!l.length)return card('Mouvements',`<p class="mute">${hist[m]?"Le détail de ce mois n'était plus dans ton Excel.":"Rien pour l'instant. Ajoute ton prochain achat juste après l'avoir payé."}</p>`);
+let flt='';
+const grp=t=>t.t==='out'?t.c:t.t==='in'?'_in':t.t==='ref'?'_ref':'_pret';
+const gname=g=>({_in:'Revenus',_ref:'Remboursements',_pret:'Prêts et dettes'}[g]||cname(g));
+function bar(all){const G=[...S.cats.map(c=>c.id),'_in','_pret','_ref'],has=new Set(all.map(grp)),L=[...G.filter(g=>has.has(g)),...[...has].filter(g=>!G.includes(g))];if(!has.has(flt))flt='';if(L.length<2)return'';
+ const l=all.filter(t=>grp(t)===flt),n=l.length,tot=l.reduce((a,t)=>a+(IN.includes(t.t)?t.a:-t.a),0);
+ return`<div class="flt"><div class="fl" role="group" aria-label="Filtrer par catégorie">${['',...L].map(g=>`<button data-flt="${esc(g)}" aria-pressed="${g===flt}">${g?esc(gname(g)):'Tout'}</button>`).join('')}</div>${flt?`<p class="mute">${n} mouvement${n>1?'s':''}, total <b class="num">${tot>0?'+ ':tot<0?'− ':''}${eur(Math.abs(tot))}</b></p>`:''}</div>`}
+function moves(m){const all=inM(m),fb=bar(all),l=flt?all.filter(t=>grp(t)===flt):all;if(!l.length)return card('Mouvements',`<p class="mute">${hist[m]?"Le détail de ce mois n'était plus dans ton Excel.":"Rien pour l'instant. Ajoute ton prochain achat juste après l'avoir payé."}</p>`);
  const D={};for(const t of l)(D[t.d]??=[]).push(t);
- return Object.keys(D).map(d=>card(day(d,{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toUpperCase()),D[d].map(t=>{const sub=sub_(t),pl=IN.includes(t.t);
+ return fb+Object.keys(D).map(d=>card(day(d,{weekday:'long',day:'numeric',month:'long'}).replace(/^./,c=>c.toUpperCase()),D[d].map(t=>{const sub=sub_(t),pl=IN.includes(t.t);
   return`<button class="li" data-e="${esc(t.id)}"><span>${esc(t.l||sub)}<small>${esc(sub)}${t.for&&t.for!==t.d.slice(0,7)?', pour '+mo(t.for).toLowerCase():''}${Q['tx/'+t.id]?'<br><span class="warn">Pas encore enregistré</span>':''}</small></span><b class="num ${pl?'ok':''}">${pl?'+':'−'} ${eur(t.a)}</b></button>`}).join(''))).join('')}
 
 function vBord(){const m=cur(),old=[...new Set(tx.filter(real).map(t=>t.d.slice(0,7)))].filter(x=>x<m&&!pdfs[x]).sort()[0];
@@ -300,7 +307,7 @@ async function savePdf(m){const P=makePdf(m);if(!P){toast('Le PDF se prépare en
  const f='Budget_'+mo(m).normalize('NFD').replace(/[\u0300-\u036f]/g,'')+'_'+m.slice(0,4)+'.pdf';
  try{await dl.save({filename:f,data:P.output('blob')});if(m<cur())db.doc('pdf/'+m).set({at:Date.now()}).catch(()=>{});toast('PDF enregistré')}catch(e){toast("Le PDF n'a pas été enregistré.")}}
 
-F.nav.onclick=e=>{const t=e.target.closest('button')?.dataset.tab;if(t){grab();tab=t;view=null;draw();scrollTo(0,0)}};
+F.nav.onclick=e=>{const t=e.target.closest('button')?.dataset.tab;if(t){grab();flt='';tab=t;view=null;draw();scrollTo(0,0)}};
 app.onclick=e=>{const b=e.target.closest('button');if(!b||F.form.contains(b))return;const D=b.dataset;
  if(b.id==='yon'){b.disabled=true;b.textContent='Connexion…';$('yerr').textContent='';synchro.relier($('ydep').value.trim(),$('ytok').value.trim(),$('ypw').value).then(()=>{syD={};draw();toast('✓ Appareil relié')},x=>{const e=$('yerr');if(e){e.textContent=x.message;b.disabled=false;b.textContent='Relier cet appareil'}})}
  else if(b.id==='ynow')synchro.lancer();
@@ -308,7 +315,8 @@ app.onclick=e=>{const b=e.target.closest('button');if(!b||F.form.contains(b))ret
  else if(b.id==='bsave'){const d=today();fichiers.save({filename:`Sauvegarde_budget_${d}.json`,data:new Blob([stockage.exporter()],{type:'application/json'})}).then(()=>{stockage.copie(d);draw();toast('✓ Copie créée')},()=>toast("La copie n'a pas été créée."))}
  else if(b.id==='byes'){try{stockage.remplacer(aRest);aRest=null;Q={};bad_={};keepQ();tab='bord';merge();status();draw();scrollTo(0,0);toast('✓ Comptes restaurés')}catch(e){toast("La restauration a échoué, rien n'a changé.")}}
  else if(b.id==='bno'){aRest=null;draw()}
- else if('view'in D){view=D.view||null;draw();scrollTo(0,0)}
+ else if('flt'in D){flt=D.flt;const x=app.querySelector('.fl').scrollLeft;draw();const f=app.querySelector('.fl');f.scrollLeft=x;f.querySelector('[aria-pressed=true]').focus({preventScroll:true})}
+ else if('view'in D){flt='';view=D.view||null;draw();scrollTo(0,0)}
  else if(D.pdf)savePdf(D.pdf);
  else if(D.addin)open_({t:'out',d:D.addin+'-01'},null,'Ajouter un oubli');
  else if(D.e){const o=tx.find(t=>t.id===D.e);if(o)open_(o,o.id,o.rec?o.l||'Modifier':'Modifier')}
