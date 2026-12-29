@@ -64,7 +64,12 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:10px 0 10
 .rec{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}.rec select{grid-column:1/-1}
 #toast{position:fixed;left:14px;right:14px;bottom:calc(80px + env(safe-area-inset-bottom,0px));margin:auto;max-width:480px;background:var(--ink);color:var(--on);border-radius:10px;padding:6px 8px 6px 16px;z-index:9;display:flex;align-items:center;justify-content:space-between;min-height:52px}
 #toast button{font-weight:600;text-decoration:underline}
-@media(min-width:1000px){main,#st{max-width:1080px!important}main{columns:2;column-gap:14px}main:has(form),main:has(#wait){columns:1;max-width:640px!important}main>.top{column-span:all}.card{break-inside:avoid}}
+@media(min-width:1000px){body{padding:22px 32px 48px 252px}main,#st{max-width:1160px!important;margin-inline:auto}
+nav{inset:0 auto 0 0;width:220px;padding:26px 12px;border-top:0;border-right:1px solid var(--line)}nav::before{content:"Mon budget";display:block;font-size:20px;font-weight:600;padding:0 12px 20px}
+nav div{grid-template-columns:minmax(0,1fr);gap:4px}nav button{display:flex;justify-content:flex-start;gap:12px;font-size:15px;padding:0 12px;min-height:46px}nav button:hover,.soft:hover,.pick:hover{background:var(--line)}nav [aria-current]{background:var(--strip)}.pick:has(:checked):hover{background:var(--acc)}button.li:hover b{text-decoration:underline}
+main{columns:2;column-gap:16px}.card{break-inside:avoid;margin-bottom:16px}main>.top{column-span:all}main:has(form),main:has(#wait){columns:1}main:has(form) .card{max-width:640px}
+main:has(.tight){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}main:has(.tight)>.top{grid-column:1/-1;margin:0}main:has(.tight)>.card{margin:0}
+#toast{left:252px;right:32px;bottom:28px}}
 .tight .li{min-height:0;border:0;padding-block:4px}
 #st{position:sticky;top:env(safe-area-inset-top,0px);z-index:4;max-width:640px;margin:0 auto 10px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;font-size:14px;color:var(--ok)}
 #st.wait{color:var(--mute)}#st.ko{color:var(--on);background:var(--bad);border-radius:8px;padding:4px 6px 4px 12px;font-weight:600}
