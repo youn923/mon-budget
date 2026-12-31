@@ -1,16 +1,18 @@
 // Lance l'appli dans un vrai navigateur, avec de faux comptes et un faux GitHub.
 // npm install && npx playwright install chromium && npm test
+// Une partie seulement : node tests/test.js synchro largeurs
 const { chromium } = require('playwright'), fs = require('fs'), http = require('http'), path = require('path');
 const RACINE = path.join(__dirname, '..'), FAUX = path.join(__dirname, 'faux-comptes.json');
 const TYPES = { html: 'text/html', js: 'text/javascript', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
 let bons = 0; const rates = [], erreurs = [];
 const verifie = (nom, ok, vu = '') => { ok ? bons++ : rates.push(nom + (vu ? ' → ' + String(vu).slice(0, 260) : '')) };
-const etape = async (nom, f) => { try { await f() } catch (e) { rates.push(nom + ' : ' + e.message.split('\n')[0]) } };
+const choix = process.argv.slice(2);
+const etape = async (nom, f) => { if (choix.length && !choix.includes(nom)) return; try { await f() } catch (e) { rates.push(nom + ' : ' + e.message.split('\n')[0]) } };
 const serveur = http.createServer((q, r) => {
   let u = decodeURIComponent(q.url.split('?')[0]).replace(/^\/mon-budget/, ''); if (u === '/') u = '/index.html';
   try { const b = fs.readFileSync(path.join(RACINE, path.normalize(u))); r.writeHead(200, { 'content-type': TYPES[u.split('.').pop()] || 'text/plain' }); r.end(b) } catch { r.writeHead(404); r.end() }
 });
-const gh = { fichier: null, sha: 0, prive: true, coupe: false };
+const gh = { fichier: null, sha: 0, prive: true, coupe: false, code: 'bon-code' };
 (async () => {
   await new Promise(r => serveur.listen(0, r)); const port = serveur.address().port, nav = await chromium.launch();
   async function appareil({ date = '2030-05-20T10:00:00+02:00', large = 390, comptes = true, sw = 'block' } = {}) {
@@ -19,7 +21,7 @@ const gh = { fichier: null, sha: 0, prive: true, coupe: false };
       const q = r.request(), H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
       const rep = (s, o) => r.fulfill({ status: s, headers: H, contentType: 'application/json', body: JSON.stringify(o) });
       if (gh.coupe) return r.abort(); if (q.method() === 'OPTIONS') return rep(200, {});
-      if (q.headers().authorization !== 'Bearer bon-code') return rep(401, {});
+      if (q.headers().authorization !== 'Bearer ' + gh.code) return rep(401, {});
       if (!q.url().includes('/contents/')) return rep(200, { private: gh.prive });
       if (q.method() === 'GET') return gh.fichier ? rep(200, { sha: '' + gh.sha, content: gh.fichier }) : rep(404, {});
       const d = JSON.parse(q.postData()); if (gh.fichier && d.sha !== '' + gh.sha) return rep(409, {}); gh.fichier = d.content; gh.sha++; rep(200, {});
@@ -87,6 +89,28 @@ const gh = { fichier: null, sha: 0, prive: true, coupe: false };
     gh.coupe = true; await a.ajoute('Dépense', 'Courses', '7'); await b.ajoute('Dépense', 'Courses', '3'); await a.waitForTimeout(1200); verifie('hors ligne annoncé', (await a.texte()).includes('synchro dès que possible')); gh.coupe = false; await a.waitForTimeout(900); await a.synchro(); await b.synchro(); const ta = await a.synchro(), tb = await b.synchro(); verifie('fusion', ta.includes('540,00 €') && ta.includes('70,00 € / 100,00 €') && tb.includes('70,00 € / 100,00 €'), ta);
     const c = await appareil({ date: '2030-06-01T09:00:00+02:00', comptes: false }), d = await appareil({ date: '2030-06-01T09:00:00+02:00', comptes: false }); await c.relie('bon-code', 'motdepasse'); await d.relie('bon-code', 'motdepasse');
     for (const x of [c, d]) { await x.onglet('bord'); await x.click('[data-rec=r-loyer]'); await x.valide() } await c.waitForTimeout(1500); await c.synchro(); await d.synchro(); await c.synchro(); await c.onglet('mouv'); verifie('loyer confirmé sur deux appareils : une fois', await c.locator('button.li').count() === 1);
+  });
+  await etape('code expiré', async () => {
+    const p = await appareil(); await p.relie('bon-code', 'motdepasse'); await p.onglet('bord'); verifie('synchro en marche : pas d\'alerte', await p.locator('#st.ko').count() === 0 && (await p.texte('#st')).includes('synchronisé'), await p.texte('#st'));
+    gh.code = 'nouveau-code'; await p.ajoute('Dépense', 'Courses', '7'); await p.waitForTimeout(1300);
+    verifie('synchro arrêtée : alerte rouge', await p.locator('#st.ko').count() === 1 && (await p.texte('#st')).includes('Synchro arrêtée'), await p.texte('#st'));
+    await p.click('#st button'); verifie('Réparer ouvre la case du code', await p.locator('#ytok').isVisible() && await p.locator('#ypw').count() === 0);
+    await p.fill('#ytok', 'encore-faux'); await p.click('#ycode'); await p.waitForTimeout(500); verifie('nouveau code refusé', (await p.texte('#yerr')).includes("n'est plus valable") && await p.evaluate(() => JSON.parse(localStorage.getItem('budget-synchro')).jeton) === 'bon-code');
+    const avant = gh.sha; await p.fill('#ytok', 'nouveau-code'); await p.click('#ycode'); await p.waitForTimeout(900); const t = await p.texte();
+    verifie('code changé sans tout reconnecter', t.includes('✓ Relié') && gh.sha > avant && await p.locator('#st.ko').count() === 0 && await p.locator('#ycode').count() === 0, t);
+    await p.reload(); await p.waitForTimeout(900); verifie('nouveau code gardé', (await p.texte('#st')).includes('synchronisé'), await p.texte('#st')); gh.code = 'bon-code';
+  });
+  await etape('restauration pendant une synchro', async () => {
+    const p = await appareil(); await p.relie('bon-code', 'motdepasse'); await p.setInputFiles('#bfile', FAUX); await p.waitForTimeout(150); await p.evaluate(() => synchro.lancer()); await p.waitForTimeout(500);
+    verifie('« Remplacer » reste affiché', await p.locator('#byes').isVisible()); await p.click('#byes'); await p.waitForTimeout(150); verifie('comptes restaurés', (await p.texte()).includes('On me doit 330,00'));
+    await p.onglet('regl'); await p.setInputFiles('#bfile', FAUX); await p.waitForTimeout(150); await p.onglet('bord'); await p.onglet('regl'); verifie('changer d\'onglet annule la restauration', await p.locator('#byes').count() === 0);
+  });
+  await etape('montant proposé', async () => {
+    const p = await appareil(), apl = async (id, d, a) => { await p.evaluate(([id, d, a]) => stockage.doc('tx/' + id).set({ d, a, l: 'APL', t: 'in', c: 'apl', rec: 'r-apl', for: d.slice(0, 7), at: 1 }), [id, d, a]); await p.onglet('bord'); return p.texte('main') };
+    let t = await apl('v1', '2030-02-05', 60000); verifie('rattrapage pas reproposé', /APL À recevoir Reçu/.test(t), t);
+    await apl('v2', '2030-03-05', 20000); t = await apl('v3', '2030-04-05', 20000); verifie('montant habituel proposé', t.includes('APL À recevoir : 200,00'), t);
+    await p.click('[data-rec=r-apl]'); verifie('montant prérempli', await p.inputValue('#amt') === '200,00'); await p.click('#close');
+    await apl('v4', '2030-05-05', 45000); await p.clock.setFixedTime(new Date('2030-06-01T09:00:00+02:00')); await p.onglet('bord'); t = await p.texte('main'); verifie('mois suivant un rattrapage', t.includes('Juin 2030') && t.includes('APL À recevoir : 200,00'), t);
   });
   await etape('largeurs', async () => {
     const p = await appareil(); for (const w of [320, 390, 768, 1000, 1366]) { await p.setViewportSize({ width: w, height: 800 }); for (const o of ['bord', 'mouv', 'ajout', 'histo', 'regl']) { await p.onglet(o); verifie(`rien ne dépasse (${o}, ${w}px)`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) } }
