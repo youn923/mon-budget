@@ -12,14 +12,15 @@ const serveur = http.createServer((q, r) => {
   let u = decodeURIComponent(q.url.split('?')[0]).replace(/^\/mon-budget/, ''); if (u === '/') u = '/index.html';
   try { const b = fs.readFileSync(path.join(RACINE, path.normalize(u))); r.writeHead(200, { 'content-type': TYPES[u.split('.').pop()] || 'text/plain' }); r.end(b) } catch { r.writeHead(404); r.end() }
 });
-const gh = { fichier: null, sha: 0, prive: true, coupe: false, code: 'bon-code' };
+const gh = { fichier: null, sha: 0, prive: true, coupe: false, code: 'bon-code', delai: 0 };
 (async () => {
   await new Promise(r => serveur.listen(0, r)); const port = serveur.address().port, nav = await chromium.launch();
   async function appareil({ date = '2030-05-20T10:00:00+02:00', large = 390, comptes = true, sw = 'block' } = {}) {
     const c = await nav.newContext({ viewport: { width: large, height: 844 }, timezoneId: 'Europe/Paris', locale: 'fr-FR', serviceWorkers: sw, acceptDownloads: true });
-    await c.route('https://api.github.com/**', r => {
+    await c.route('https://api.github.com/**', async r => {
       const q = r.request(), H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
       const rep = (s, o) => r.fulfill({ status: s, headers: H, contentType: 'application/json', body: JSON.stringify(o) });
+      if (gh.delai) await new Promise(f => setTimeout(f, gh.delai));
       if (gh.coupe) return r.abort(); if (q.method() === 'OPTIONS') return rep(200, {});
       if (q.headers().authorization !== 'Bearer ' + gh.code) return rep(401, {});
       if (!q.url().includes('/contents/')) return rep(200, { private: gh.prive });
@@ -111,6 +112,44 @@ const gh = { fichier: null, sha: 0, prive: true, coupe: false, code: 'bon-code' 
     await apl('v2', '2030-03-05', 20000); t = await apl('v3', '2030-04-05', 20000); verifie('montant habituel proposé', t.includes('APL À recevoir : 200,00'), t);
     await p.click('[data-rec=r-apl]'); verifie('montant prérempli', await p.inputValue('#amt') === '200,00'); await p.click('#close');
     await apl('v4', '2030-05-05', 45000); await p.clock.setFixedTime(new Date('2030-06-01T09:00:00+02:00')); await p.onglet('bord'); t = await p.texte('main'); verifie('mois suivant un rattrapage', t.includes('Juin 2030') && t.includes('APL À recevoir : 200,00'), t);
+  });
+  await etape('synchro arrêtée', async () => {
+    const p = await appareil(); await p.relie('bon-code', 'motdepasse'); await p.onglet('regl'); await p.click('#ynow'); await p.waitForTimeout(500); verifie('« Synchroniser » dit que c\'est fait', (await p.texte('#toast')).includes('✓ Synchronisé'));
+    gh.code = 'nouveau-code'; gh.delai = 400; await p.click('#ynow'); await p.waitForTimeout(100); verifie('« Synchroniser » réagit tout de suite', await p.locator('#ynow').isDisabled()); await p.waitForTimeout(1500); verifie('« Synchroniser » explique l\'échec', (await p.texte('#toast')).includes("n'est plus valable") && await p.locator('#ynow').isEnabled(), await p.texte('#toast')); gh.delai = 0;
+    gh.coupe = true; await p.evaluate(() => synchro.lancer()); await p.waitForTimeout(300); verifie('coupure après un code expiré : alerte gardée', await p.locator('#st.ko').count() === 1 && await p.locator('#ytok').isVisible(), await p.texte('#st')); gh.coupe = false; gh.code = 'bon-code';
+    await p.evaluate(() => synchro.lancer()); await p.waitForTimeout(300); verifie('alerte retirée quand la synchro repart', (await p.texte('#st')).includes('synchronisé'), await p.texte('#st'));
+  });
+  await etape('ajout pendant un envoi', async () => {
+    const p = await appareil(); await p.relie('bon-code', 'motdepasse'); await p.ajoute('Dépense', 'Courses', '7'); const avant = gh.sha; gh.delai = 1000; await p.waitForTimeout(2200); await p.ajoute('Dépense', 'Courses', '8'); let faux = 0;
+    for (let i = 0; i < 80 && gh.sha < avant + 2; i++) { const t = await p.texte('#st'); if (t.includes('synchronisé') && gh.sha < avant + 2) faux++; await p.waitForTimeout(100) }
+    verifie('« synchronisé » jamais annoncé avant l\'envoi', gh.sha === avant + 2 && !faux, faux + ' fois, ' + (gh.sha - avant) + ' envois'); await p.waitForTimeout(1500); verifie('puis annoncé une fois parti', (await p.texte('#st')).includes('synchronisé'), await p.texte('#st')); gh.delai = 0;
+  });
+  await etape('réglages sur deux appareils', async () => {
+    const a = await appareil(), b = await appareil({ comptes: false }), regl = async p => { await p.evaluate(() => synchro.lancer()); await p.waitForTimeout(300) }, lit = () => a.evaluate(() => JSON.parse(localStorage.getItem('budget-donnees')).donnees['settings/main']); await a.relie('bon-code', 'motdepasse'); await b.relie('bon-code', 'motdepasse');
+    await a.onglet('regl'); await a.getByLabel('Plafond de Transports').click(); await b.avance(); await b.onglet('regl'); await b.getByLabel('Supprimer Transports').click(); await b.waitForTimeout(100); await regl(b); await regl(a);
+    await a.avance(9000); await a.getByLabel('Plafond de Transports').fill('77'); await a.keyboard.press('Tab'); await a.waitForTimeout(500); let s = await lit(); verifie('plafond jamais donné à une autre catégorie', s.cats.map(c => c.cap).join() === '30000,10000,2000,5000', JSON.stringify(s.cats));
+    await a.locator('.rec input[aria-label=Montant]').last().click(); await b.avance(20000); await b.getByLabel('Supprimer Loyer').last().click(); await b.waitForTimeout(100); await regl(b); await regl(a); await a.avance(30000); await a.locator('.rec input[aria-label=Montant]').last().fill('210'); await a.keyboard.press('Tab'); await a.waitForTimeout(500); s = await lit(); verifie('montant mis sur la bonne ligne', s.recs.map(r => r.l + r.a).join() === 'Bourse50000,APL21000', JSON.stringify(s.recs));
+    const c = await appareil({ date: '2030-06-01T09:00:00+02:00' }); await c.evaluate(async () => { await stockage.doc('tx/skip-2030-06-r-loyer').set({ d: '2030-06-01', for: '2030-06', t: 'skip', rec: 'r-loyer', a: 0 }); await stockage.doc('tx/rec-r-loyer-2030-06').set({ d: '2030-06-01', for: '2030-06', t: 'out', c: 'loyer', rec: 'r-loyer', a: 30000, l: 'Loyer', at: 20 }) }); await c.onglet('bord'); verifie('payé ici, « pas ce mois-ci » ailleurs : payé', (await c.texte('main')).includes('Loyer Payé le 1 juin'), await c.texte('main'));
+  });
+  await etape('paramètres', async () => {
+    const p = await appareil({ large: 1366 }); await p.onglet('regl'); await p.evaluate(() => { document.getElementById('toast').hidden = true });
+    for (const b of ['#cadd', '#radd']) { const n = await p.locator('.set').count(); await p.locator(b).scrollIntoViewIfNeeded(); await p.locator('#cc1').evaluate(e => e.focus({ preventScroll: true })); await p.locator('#cc1').evaluate(e => e.select()); await p.keyboard.type(b === '#cadd' ? '120' : '130'); const z = await p.locator(b).boundingBox(); await p.mouse.move(z.x + 20, z.y + 20); await p.mouse.down(); await p.waitForTimeout(90); await p.mouse.up(); await p.waitForTimeout(500); verifie('bouton pris en compte juste après une saisie ' + b, await p.locator('.set').count() === n + 1) }
+    await p.fill('#cn1', ''); await p.keyboard.press('Tab'); await p.waitForTimeout(100); verifie('nom vidé : l\'ancien revient', await p.inputValue('#cn1') === 'Courses');
+  });
+  await etape('fenêtre', async () => {
+    const p = await appareil({ large: 1366 }), ouverte = () => p.evaluate(() => document.getElementById('dlg').open); await p.onglet('mouv'); await p.locator('button.li').first().click(); await p.fill('#amt', '123,45');
+    const z = await p.locator('#dlg').boundingBox(), m = await p.locator('#amt').boundingBox(); await p.mouse.click(z.x + 6, z.y + z.height / 2); verifie('appui au bord : rien ne se ferme', await ouverte());
+    await p.mouse.move(m.x + m.width / 2, m.y + 30); await p.mouse.down(); await p.mouse.move(20, m.y + 30, { steps: 4 }); await p.mouse.up(); verifie('sélection qui déborde : rien ne se ferme', await ouverte() && await p.inputValue('#amt') === '123,45'); await p.mouse.click(20, 300); verifie('appui dehors : fermé', !await ouverte());
+  });
+  await etape('fichier abîmé', async () => {
+    const p = await appareil(), avec = async f => { const d = JSON.parse(fs.readFileSync(FAUX)); f(d.donnees); await p.onglet('regl'); await p.setInputFiles('#bfile', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) }); await p.waitForTimeout(150); return p.locator('#byes').count() };
+    for (const [nom, f] of [['catégorie vide', d => { d['settings/main'].cats = [null] }], ['mois inconnu', d => { d['hist/xx'] = { rev: 1, dep: 1 } }], ['mois concerné illisible', d => { d['tx/a2'].for = 'x' }]]) verifie('sauvegarde abîmée refusée : ' + nom, await avec(f) === 0);
+    verifie('sauvegarde sans réglages acceptée', await avec(d => { delete d['settings/main'] }) === 1); await p.click('#byes'); await p.waitForTimeout(100); await p.onglet('regl'); verifie('réglages d\'origine repris tout de suite', await p.inputValue('#goal') === '' && await p.locator('.rec').count() === 0);
+  });
+  await etape('affichage', async () => {
+    const p = await appareil(); await p.ajoute('Dépense', 'Divers', '9234,56'); await p.onglet('regl'); await p.fill('#cn4', 'Électroménager et informatique'); await p.keyboard.press('Tab'); await p.waitForTimeout(400); await p.onglet('bord');
+    for (const w of [320, 390, 768, 1000, 1366]) { await p.setViewportSize({ width: w, height: 800 }); const c = await p.evaluate(() => [...document.querySelectorAll('.two .big,.lim p span')].filter(e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > e.closest('.card').getBoundingClientRect().right - 4 }).map(e => e.textContent)); verifie('montants entiers à ' + w + 'px', !c.length, c.join(' | ')) }
+    verifie('accents décomposés dans le PDF', await p.evaluate(async () => { await stockage.doc('tx/a3').set({ d: '2030-05-04', t: 'out', c: 'courses', a: 4000, l: 'Cafe\u0301', at: 3 }); const s = makePdf('2030-05').output(); return s.includes('Caf\u00e9') && !s.includes('Cafe?') }));
   });
   await etape('largeurs', async () => {
     const p = await appareil(); for (const w of [320, 390, 768, 1000, 1366]) { await p.setViewportSize({ width: w, height: 800 }); for (const o of ['bord', 'mouv', 'ajout', 'histo', 'regl']) { await p.onglet(o); verifie(`rien ne dépasse (${o}, ${w}px)`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) } }

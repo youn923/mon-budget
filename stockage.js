@@ -20,7 +20,11 @@ const stockage=(()=>{
   doc:k=>({set:async v=>{const n=charger();poser(n,k,structuredClone(v));garder(n);local()},delete:async()=>{const n=charger();poser(n,k,null);garder(n);local()},onSnapshot:f=>suivre(()=>f(doc(k)))}),
   collection:c=>({onSnapshot:f=>suivre(()=>f({docs:Object.keys(E.donnees).filter(k=>k.startsWith(c+'/')).map(doc)}))}),
   exporter:()=>JSON.stringify({appli:'mon-budget',version:1,donnees:charger().donnees}),
-  lire(t){const x=JSON.parse(t);if(x?.appli!=='mon-budget')throw Error('format');return valider(x.donnees)},
+  lire(t){const x=JSON.parse(t);if(x?.appli!=='mon-budget')throw Error('format');const o=valider(x.donnees),s=o['settings/main'];
+   // Un fichier abîmé empêcherait l'appli de s'ouvrir : on le refuse avant de remplacer quoi que ce soit.
+   if(s&&![...s.cats,...s.recs].every(l=>ok(l)&&typeof l.id==='string'))throw Error('format');
+   for(const k in o)if(k.startsWith('hist/')&&!/^hist\/\d{4}-\d\d$/.test(k)||k.startsWith('tx/')&&o[k].for!==undefined&&!/^\d{4}-\d\d$/.test(o[k].for))throw Error('format');
+   return o},
   remplacer(o){const n=charger();for(const k of new Set([...Object.keys(n.donnees),...Object.keys(o)]))poser(n,k,o[k]);garder(n);local()},
   // Garde la version la plus récente de chaque fiche. Dit si cet appareil a du plus récent à envoyer.
   fusionner(r){const n=charger(),d=valider(r.donnees);let recu=false;

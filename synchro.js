@@ -1,7 +1,7 @@
 // Synchronisation facultative : un seul fichier, chiffré sur l'appareil (AES-GCM) avant d'être envoyé dans un dépôt GitHub privé.
 const synchro=(()=>{
  const CLE='budget-synchro',F='/contents/comptes.json',enc=new TextEncoder(),dec=new TextDecoder();
- let c=null,cle=null,etat={k:'attente'},vue=()=>{},enCours=null,encore=false,tm;
+ let c=null,cle=null,etat={k:'attente'},vue=()=>{},enCours=null,encore=false,modifs=0,tm;
  try{c=JSON.parse(localStorage.getItem(CLE))}catch(e){}
  const b64=u=>{let s='';u=new Uint8Array(u);for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
  const oct=s=>Uint8Array.from(atob(s.replace(/\s/g,'')),x=>x.charCodeAt(0));
@@ -25,9 +25,10 @@ const synchro=(()=>{
   if((await r.json()).private!==true)throw erreur('Ce dépôt est public. Mets-le en privé avant de continuer.')}
  const clair=e=>e.finale?e:Error('Connexion impossible. Vérifie internet et réessaie.');
  async function lancer(){if(!c)return;if(enCours){encore=true;return enCours}
-  const cf=c;enCours=(async()=>{if(etat.k!=='ok'&&etat.k!=='erreur')dire('cours');try{cle??=await ouvrir(cf.cle);await tour(cf,cle);if(c===cf)dire('ok')}catch(e){if(c===cf)dire(e.finale?'erreur':'attente',e.message,e.code)}})();
+  // « ok » seulement si rien n'a changé pendant l'envoi. Une coupure n'efface pas une erreur à réparer.
+  const cf=c,vus=modifs;enCours=(async()=>{if(etat.k!=='ok'&&etat.k!=='erreur')dire('cours');try{cle??=await ouvrir(cf.cle);await tour(cf,cle);if(c===cf)dire(vus===modifs?'ok':'cours')}catch(e){if(c===cf&&(e.finale||etat.k!=='erreur'))dire(e.finale?'erreur':'attente',e.message,e.code)}})();
   await enCours;enCours=null;if(encore){encore=false;return lancer()}}
- stockage.surChangement(()=>{if(!c)return;if(etat.k!=='erreur')dire('cours');clearTimeout(tm);tm=setTimeout(lancer,700)});
+ stockage.surChangement(()=>{if(!c)return;modifs++;if(etat.k!=='erreur')dire('cours');clearTimeout(tm);tm=setTimeout(lancer,700)});
  addEventListener('online',lancer);document.addEventListener('visibilitychange',()=>{if(!document.hidden)lancer()});
  setInterval(()=>{if(!document.hidden)lancer()},45000);setTimeout(lancer,0);
  return{config:()=>c,etat:()=>etat,suivre:f=>{vue=f},lancer,
