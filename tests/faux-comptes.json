@@ -1,0 +1,167 @@
+{
+ "appli": "mon-budget",
+ "version": 1,
+ "donnees": {
+  "tx/a1": {
+   "at": 1,
+   "d": "2030-05-02",
+   "t": "in",
+   "c": "bourse",
+   "a": 50000,
+   "l": "Bourse",
+   "rec": "r-bourse"
+  },
+  "tx/a2": {
+   "at": 2,
+   "d": "2030-05-03",
+   "t": "out",
+   "c": "loyer",
+   "a": 30000,
+   "l": "Loyer",
+   "rec": "r-loyer"
+  },
+  "tx/a3": {
+   "at": 3,
+   "d": "2030-05-04",
+   "t": "out",
+   "c": "courses",
+   "a": 4000,
+   "l": "Marché"
+  },
+  "tx/a4": {
+   "at": 4,
+   "d": "2030-05-11",
+   "t": "out",
+   "c": "courses",
+   "a": 2000,
+   "l": "Épicerie"
+  },
+  "tx/a5": {
+   "at": 5,
+   "d": "2030-05-12",
+   "t": "out",
+   "c": "divers",
+   "a": 4500,
+   "l": "Cinéma"
+  },
+  "tx/a6": {
+   "at": 6,
+   "d": "2030-05-13",
+   "t": "out",
+   "c": "abonnements",
+   "a": 2500,
+   "l": "Musique"
+  },
+  "tx/a7": {
+   "at": 7,
+   "d": "2030-05-14",
+   "t": "lend",
+   "p": "Alix",
+   "a": 10000,
+   "l": ""
+  },
+  "tx/a8": {
+   "at": 8,
+   "d": "2030-05-15",
+   "t": "back",
+   "p": "Basile",
+   "a": 3000,
+   "l": ""
+  },
+  "tx/a9": {
+   "at": 9,
+   "d": "2030-05-16",
+   "t": "ref",
+   "a": 1000,
+   "l": "Article rendu"
+  },
+  "tx/d0": {
+   "at": 10,
+   "d": "2030-05-17",
+   "t": "set",
+   "p": "Alix",
+   "side": "me",
+   "a": 25000
+  },
+  "tx/d1": {
+   "at": 11,
+   "d": "2030-05-17",
+   "t": "set",
+   "p": "Basile",
+   "side": "me",
+   "a": 8000
+  },
+  "tx/d2": {
+   "at": 12,
+   "d": "2030-05-17",
+   "t": "set",
+   "p": "Chloé",
+   "side": "moi",
+   "a": 6000
+  },
+  "hist/2030-04": {
+   "rev": 60000,
+   "dep": 45000
+  },
+  "settings/main": {
+   "goal": 5000,
+   "cats": [
+    {
+     "id": "loyer",
+     "n": "Loyer",
+     "cap": 30000,
+     "k": 0,
+     "fix": true
+    },
+    {
+     "id": "courses",
+     "n": "Courses",
+     "cap": 10000,
+     "k": 1,
+     "fix": false
+    },
+    {
+     "id": "abonnements",
+     "n": "Abonnements",
+     "cap": 2000,
+     "k": 2,
+     "fix": false
+    },
+    {
+     "id": "transports",
+     "n": "Transports",
+     "cap": 5000,
+     "k": 3,
+     "fix": false
+    },
+    {
+     "id": "divers",
+     "n": "Divers et sorties",
+     "cap": 5000,
+     "k": 4,
+     "fix": false
+    }
+   ],
+   "recs": [
+    {
+     "id": "r-loyer",
+     "l": "Loyer",
+     "c": "loyer",
+     "a": 30000
+    },
+    {
+     "id": "r-bourse",
+     "l": "Bourse",
+     "c": "bourse",
+     "a": 50000
+    },
+    {
+     "id": "r-apl",
+     "l": "APL",
+     "c": "apl",
+     "a": 0
+    }
+   ]
+  }
+ }
+}
