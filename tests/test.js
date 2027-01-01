@@ -78,6 +78,14 @@ const gh = { fichier: null, sha: 0, prive: true, coupe: false, code: 'bon-code',
     await p.click('[data-rec=r-loyer]'); await p.valide(); verifie('loyer en deux touches', (await p.texte()).includes('Payé le 1 juin'), await p.texte());
     await p.onglet('histo'); t = await p.texte(); verifie('historique', t.includes('Mai 2030') && t.includes('Avril 2030') && t.includes('150,00')); await p.click('[data-view=cmp]'); verifie('comparer', (await p.texte()).includes('Un mois face à un autre'));
   });
+  await etape('oubli dans un mois sans détail', async () => {
+    const p = await appareil(), ligne = async n => (await p.locator('tr', { hasText: n }).innerText()).replace(/\s+/g, ' '), compare = async () => { await p.onglet('histo'); if (await p.locator('[data-view=""]').count()) await p.click('[data-view=""]'); await p.click('[data-view=cmp]') };
+    await compare(); verifie('tiret sans détail', /^Courses – 60(,00)? –$/.test(await ligne('Courses')), await ligne('Courses')); const avant = await ligne('Dépenses');
+    await p.click('[data-view=""]'); await p.click('[data-view="2030-04"]'); await p.click('[data-addin]'); await p.locator('#cats .pick', { hasText: 'Courses' }).click(); await p.fill('#amt', '20'); await p.valide(); if (process.env.VOIR) console.log('MOIS', await p.texte('main'));
+    const mois = await p.texte('main'); verifie('mois : pas de plafond inventé', mois.includes('que les totaux de ce mois') && !mois.includes('Plafonds') && !mois.includes('Reste') && mois.includes('470,00') && mois.includes('− 20,00'), mois);
+    await compare(); for (const c of ['Courses', 'Transports', 'Loyer']) verifie('toujours un tiret après un oubli, ' + c, /^\S+ – \S+ –$/.test(await ligne(c)), await ligne(c)); const t = await p.texte('main'); verifie('tiret expliqué', t.includes('seuls les totaux de ce mois sont connus')); verifie("l'oubli compte dans le total", avant.includes('450') && (await ligne('Dépenses')).includes('470'), await ligne('Dépenses'));
+    await p.selectOption('#metric', 'transports'); verifie('graphique : tiret aussi', (await p.locator('[data-p="2030-04"]').innerText()).trim() === '–'); await p.click('[data-p="2030-04"]'); verifie('graphique expliqué', (await p.texte('main')).includes('Pas de détail par catégorie pour ce mois'));
+  });
   await etape('sauvegarde', async () => {
     const p = await appareil(); await p.onglet('regl'); await p.setInputFiles('#bfile', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await p.waitForTimeout(150); verifie('mauvais fichier refusé', (await p.texte('#toast')).includes("n'est pas"));
     const [f] = await Promise.all([p.waitForEvent('download'), p.click('#bsave')]); const a = JSON.parse(fs.readFileSync(await f.path())).donnees, b = JSON.parse(fs.readFileSync(FAUX)).donnees; verifie('copie complète', JSON.stringify(Object.keys(a).sort()) === JSON.stringify(Object.keys(b).sort()));
