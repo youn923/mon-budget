@@ -49,7 +49,7 @@ Montants en centimes entiers. Fiches `tx/<id>` : `d` date, `a` montant, `l` libe
 - Loyer, bourse, APL et abonnement ne sont comptés qu'après confirmation en deux touches, avec la vraie date. Jamais automatiquement.
 - Aucune catégorie cochée d'avance dans « Ajouter ».
 - La ligne du haut ne dit « enregistré » que lorsque c'est vrai. Sans synchronisation, elle dit « sur cet appareil seulement » avec la date de la dernière copie, en orange si elle a plus de 30 jours ou n'existe pas.
-- Dans Comparer, le mois où il a mis le plus de côté est choisi sans les prêts ni les remboursements. Les barres et les totaux, eux, les comptent.
+- Dans Comparer, le mois où il a mis le plus de côté compte aussi les prêts et les remboursements, magasin compris : prêter l'oblige à se restreindre, être remboursé lui redonne du pouvoir d'achat. Ne pas proposer de les retirer.
 
 ## Style
 Sombre et sobre : fond `#111110`, blocs `#1c1c1a`, accent orange `#f0713a`, police Inter, un bloc bien séparé par sujet. Épargne en vert si positive, en rouge si négative. Cinq onglets : Tableau, Mouvements, Ajouter, Historique, Paramètres ; en bas sur téléphone, à gauche à partir de 1000 px. Boutons d'au moins 44 px, champs de saisie à 16 px minimum (sinon l'iPhone zoome).
