@@ -56,6 +56,7 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0;margin-bottom:6px;font-siz
 .cols{display:flex;align-items:end;gap:4px;height:200px;position:relative;border-bottom:1px solid var(--mute)}
 .cols button{flex:1;height:100%;min-height:0;padding:0 2px;display:flex;align-items:end;justify-content:center;gap:2px;border-radius:6px 6px 0 0}
 .cols [aria-pressed=true]{background:var(--strip)}.cols i{width:min(42%,24px);border-radius:4px 4px 0 0;min-height:1px}
+.cols.tri button{gap:1px}.cols.tri i{width:min(30%,18px);position:relative}.cols.sous{border-color:transparent}.zero{position:absolute;inset-inline:0;border-top:1px solid var(--mute);pointer-events:none}.cols .moins{border-radius:0 0 4px 4px}
 .cap{position:absolute;inset-inline:0;border-top:2px dashed var(--ink);pointer-events:none}
 .dot{width:11px;height:11px;border-radius:3px;display:inline-block;margin-right:6px}
 table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:10px 0 10px 6px;border-top:1px solid var(--line);text-align:end;font-weight:400}td:first-child,th:first-child{text-align:start;padding-left:0}th{color:var(--mute);font-size:13px;border:0}.tot td{font-weight:600}
@@ -112,7 +113,7 @@ const p2=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date;return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 const cur=()=>today().slice(0,7);
 const add=(m,n)=>{const[y,k]=m.split('-').map(Number),t=y*12+k-1+n;return Math.floor(t/12)+'-'+p2(t%12+1)};
-const mo=m=>MO[+m.slice(5)-1],nm=m=>mo(m)+' '+m.slice(0,4),de=m=>(/^[AO]/.test(mo(m))?"d'":'de ')+mo(m).toLowerCase();
+const mo=m=>MO[+m.slice(5)-1],nm=m=>mo(m)+' '+m.slice(0,4),ab=m=>mo(m).replace(/^(Janv|Févr|Juil|Sept|Oct|Nov|Déc).+/,'$1.'),de=m=>(/^[AO]/.test(mo(m))?"d'":'de ')+mo(m).toLowerCase();
 const day=(d,o={day:'numeric',month:'long'})=>new Date(d+'T12:00').toLocaleDateString('fr-FR',o);
 const nf=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const e0=c=>nf.format((Math.round(c)||0)/100).replace('-','−'),eur=c=>e0(c)+' €';
@@ -192,16 +193,16 @@ function vComp(){
  const all=months(),ms=all.slice(-span);if(!ms.includes(pick))pick=ms.includes(cur())?cur():ms.at(-1);
  if(!all.includes(B))B=all.includes(cur())?cur():all.at(-1);if(!all.includes(A))A=all.includes(add(B,-1))?add(B,-1):all[0];
  const c=metric==='all'?null:cat(metric);if(!c)metric='all';
- const d=ms.map(m=>({m,s:sum(m)})),val=x=>c?[[Math.max(0,x.s.by[c.id]||0),`var(--${stat(c,x.s.by[c.id]||0)||'fix'})`]]:[[x.s.rev,'var(--rev)'],[x.s.dep,'var(--dep)']];
- const cap=c&&!c.fix?c.cap||0:0,max=Math.max(1,cap,...d.flatMap(x=>val(x).map(v=>v[0])))*1.06,q=d.find(x=>x.m===pick).s,no=s=>s.h; // un oubli ajouté ne donne pas le détail du reste du mois
- const opt=v=>all.map(m=>`<option value="${m}"${m===v?' selected':''}>${nm(m)}</option>`).join('');
+ const d=ms.map(m=>({m,s:sum(m)})),val=x=>c?[[Math.max(0,x.s.by[c.id]||0),`var(--${stat(c,x.s.by[c.id]||0)||'fix'})`]]:[[x.s.rev,'var(--rev)'],[x.s.dep,'var(--dep)'],[x.s.sav,`var(--${x.s.sav<0?'bad':'ok'})`]];
+ const cap=c&&!c.fix?c.cap||0:0,max=Math.max(1,cap,...d.flatMap(x=>val(x).map(v=>v[0])))*1.06,bas=c?0:Math.max(0,...d.map(x=>-x.s.sav)),H=max+bas*1.06,fin=d.filter(x=>x.m<cur()),top=fin.length>1?fin.reduce((a,x)=>x.s.sav>a.s.sav?x:a):null,q=d.find(x=>x.m===pick).s,no=s=>s.h; // un oubli ajouté ne donne pas le détail du reste du mois
+ const opt=v=>all.map(m=>`<option value="${m}"${m===v?' selected':''}>${ab(m)} ${m.slice(0,4)}</option>`).join('');
  const a=sum(A),b=sum(B),df=n=>(n>0?'+':'')+e0(n),line=(n,x,y,k='')=>`<tr class="${k}"><td>${esc(n)}</td><td class="num">${x==null?'–':e0(x)}</td><td class="num">${y==null?'–':e0(y)}</td><td class="num">${x==null||y==null?'–':df(y-x)}</td></tr>`;
  return`<div class="top"><h1>Comparer</h1><button class="soft" data-view="">Retour</button></div>
  ${card('Évolution',`<div class="two" style="margin-bottom:14px;gap:8px"><select id="metric" aria-label="Donnée affichée"><option value="all">Tout</option>${S.cats.map(x=>`<option value="${esc(x.id)}"${x.id===metric?' selected':''}>${esc(x.n)}</option>`).join('')}</select><select id="span" aria-label="Période">${[3,6,12].map(n=>`<option value="${n}"${n===span?' selected':''}>${n} mois</option>`).join('')}</select></div>
- ${c?'':`<p class="mute" style="margin-bottom:10px"><i class="dot" style="background:var(--rev)"></i>Revenus &nbsp; <i class="dot" style="background:var(--dep)"></i>Dépenses</p>`}
- <div class="cols">${cap?`<span class="cap" style="bottom:${cap/max*100}%"></span>`:''}${d.map(x=>`<button data-p="${x.m}" aria-pressed="${x.m===pick}" aria-label="${nm(x.m)}">${c&&no(x.s)?'<span class="mute">–</span>':val(x).map(v=>`<i style="height:${v[0]/max*100}%;background:${v[1]}"></i>`).join('')}</button>`).join('')}</div>
- <div class="xs" style="gap:4px">${ms.map(m=>`<span>${ms.length>7?mo(m)[0]:mo(m).replace(/^(Janv|Févr|Juil|Sept|Oct|Nov|Déc).+/,'$1.')}</span>`).join('')}</div>
- <p><b>${nm(pick)}</b><br>${c?(no(q)?'Pas de détail par catégorie pour ce mois':`${esc(c.n)} : ${eur(q.by[c.id]||0)}${cap?`, plafond ${eur(cap)} en pointillés`:''}`):`Revenus ${eur(q.rev)}<br>Dépenses ${eur(q.dep)}<br>Épargne ${eur(q.sav)}`}</p>`)}
+ ${c?'':`<p class="mute" style="margin-bottom:10px"><i class="dot" style="background:var(--rev)"></i>Revenus &nbsp; <i class="dot" style="background:var(--dep)"></i>Dépenses &nbsp; <i class="dot" style="background:var(--ok)"></i>Épargne${bas?'<br><i class="dot" style="background:var(--bad)"></i>Tu as dépensé plus que tes revenus':''}</p>`}
+ <div class="cols${c?'':' tri'}${bas?' sous':''}">${bas?`<span class="zero" style="bottom:${(H-max)/H*100}%"></span>`:''}${cap?`<span class="cap" style="bottom:${cap/max*100}%"></span>`:''}${d.map(x=>`<button data-p="${x.m}" aria-pressed="${x.m===pick}" aria-label="${nm(x.m)}">${c&&no(x.s)?'<span class="mute">–</span>':val(x).map(v=>`<i${v[0]<0?' class="moins"':''} style="height:${Math.abs(v[0])/H*100}%;background:${v[1]}${bas?`;bottom:${(H-max+Math.min(0,v[0]))/H*100}%`:''}"></i>`).join('')}</button>`).join('')}</div>
+ <div class="xs" style="gap:4px">${ms.map(m=>`<span>${ms.length>7?mo(m)[0]:ab(m)}</span>`).join('')}</div>
+ ${!c&&top?.s.sav>0?`<p class="ok" style="margin-bottom:12px">C'est en ${nm(top.m).toLowerCase()} que tu as mis le plus de côté : <b class="num">${eur(top.s.sav)}</b></p>`:''}<p><b>${nm(pick)}</b><br>${c?(no(q)?'Pas de détail par catégorie pour ce mois':`${esc(c.n)} : ${eur(q.by[c.id]||0)}${cap?`, plafond ${eur(cap)} en pointillés`:''}`):`Revenus ${eur(q.rev)}<br>Dépenses ${eur(q.dep)}<br>Épargne ${eur(q.sav)}`}</p>`)}
  ${card('Un mois face à un autre',`<div class="two" style="margin-bottom:8px;gap:8px"><select id="ma" aria-label="Premier mois">${opt(A)}</select><select id="mb" aria-label="Second mois">${opt(B)}</select></div>
  <table><thead><tr><th>En euros</th><th>${mo(A)}</th><th>${mo(B)}</th><th>Écart</th></tr></thead><tbody>${line('Revenus',a.rev,b.rev,'tot')}${line('Dépenses',a.dep,b.dep,'tot')}${line('Épargne',a.sav,b.sav,'tot')}${S.cats.map(x=>line(x.n,no(a)?null:a.by[x.id]||0,no(b)?null:b.by[x.id]||0)).join('')}${a.lout||b.lout?line('Prêts et dettes',no(a)?null:a.lout,no(b)?null:b.lout):''}</tbody></table>${no(a)||no(b)?'<p class="mute" style="margin-top:10px">Un tiret : seuls les totaux de ce mois sont connus.</p>':''}`)}`}
 function goalTxt(){const caps=S.cats.reduce((a,c)=>a+(c.cap||0),0),inn=S.recs.filter(r=>isRev(r.c)).reduce((a,r)=>a+recAmt(r),0);if(!S.goal||!caps||!inn)return'';const k=inn-caps-S.goal;
