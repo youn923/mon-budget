@@ -91,8 +91,25 @@ const gh = { fichier: null, sha: 0, prive: true, coupe: false, code: 'bon-code',
     await compare(); let b = await barres('2030-04'); verifie('trois barres', b.length === 3 && (await p.texte('main')).includes('Épargne')); verifie('épargne à la bonne hauteur', Math.abs(b[2].h / b[0].h - 150 / 600) < .01, JSON.stringify(b)); verifie('un seul mois terminé : pas de meilleur mois', !(await p.texte('main')).includes('le plus de côté'));
     const coupe = await p.evaluate(() => ['#ma', '#mb'].some(i => { const s = document.querySelector(i), c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font; return Math.max(...[...s.options].map(o => c.measureText(o.text).width)) > s.clientWidth - 24 - 26 })); verifie('mois non coupés', !coupe && (await p.innerText('#ma option:checked')) === 'Avril 2030');
     await p.selectOption('#metric', 'courses'); verifie('une catégorie : une seule barre', (await barres('2030-05')).length === 1 && !(await p.texte('main')).includes('le plus de côté'));
-    const q = await appareil({ date: '2030-06-10T09:00:00+02:00' }); await q.ajoute('Dépense', 'Courses', '120'); await q.onglet('histo'); await q.click('[data-view=cmp]'); const t = await q.texte('main'); verifie('meilleur mois', t.includes("C'est en avril 2030 que tu as mis le plus de côté : 150,00 €"), t);
+    const q = await appareil({ date: '2030-06-10T09:00:00+02:00' }); await q.ajoute('Dépense', 'Courses', '120'); await q.onglet('histo'); await q.click('[data-view=cmp]'); const t = await q.texte('main'); verifie('meilleur mois', t.includes("C'est en avril 2030 que tu as mis le plus de côté : 150,00 € Ses prêts éventuels sont comptés"), t);
     const g = await q.evaluate(() => [...document.querySelectorAll('[data-p="2030-06"] i')].map(i => i.getBoundingClientRect().height)); verifie('plus dépensé que gagné : pas de barre épargne', g.length === 3 && g[1] > 0 && g[2] === 0 && !t.includes('plus que tes revenus'), JSON.stringify(g));
+  });
+  await etape('meilleur mois sans les prêts', async () => {
+    const p = await appareil({ date: '2030-08-10T09:00:00+02:00', comptes: false }), fiche = (id, d, t, a, plus) => p.evaluate(([id, d, t, a, plus]) => stockage.doc('tx/' + id).set({ d, t, a, l: '', at: 1, ...plus }), [id, d, t, a, plus]), compare = async () => { await p.onglet('histo'); if (await p.locator('[data-view=""]').count()) await p.click('[data-view=""]'); await p.click('[data-view=cmp]'); return p.texte('main') };
+    await fiche('j1', '2030-06-05', 'in', 50000, { c: 'bourse' }); await fiche('j2', '2030-06-06', 'out', 30000, { c: 'courses' }); await fiche('j3', '2030-06-07', 'lend', 15000, { p: 'Alix' });
+    await fiche('k1', '2030-07-05', 'in', 50000, { c: 'bourse' }); await fiche('k2', '2030-07-06', 'out', 40000, { c: 'courses' }); await fiche('k3', '2030-07-07', 'back', 15000, { p: 'Alix' });
+    let t = await compare(); verifie('un prêt rendu ne fait pas gagner un mois', t.includes("C'est en juin 2030 que tu as mis le plus de côté : 200,00 € Sans les prêts ni les remboursements."), t);
+    await p.click('[data-p="2030-07"]'); t = await p.texte('main'); verifie('les prêts comptent toujours dans l\'épargne du mois', t.includes('Épargne 250,00 €'), t);
+    await fiche('j4', '2030-06-08', 'out', 20000, { c: 'courses' }); await fiche('k4', '2030-07-08', 'out', 10000, { c: 'courses' }); t = await compare(); verifie('seulement des prêts rendus : pas de meilleur mois', !t.includes('le plus de côté'), t);
+  });
+  await etape('ligne du haut', async () => {
+    const p = await appareil({ date: '2030-05-01T10:00:00+02:00' }), etat = async () => (await p.locator('#st').getAttribute('class')) + '|' + await p.texte('#st'), a = async d => { await p.clock.setFixedTime(new Date(d + 'T10:00:00+02:00')); await p.reload(); await p.waitForTimeout(300); return etat() };
+    let e = await etat(); verifie('aucune copie : orange', e === 'old|✓ Enregistré sur cet appareil seulement. Aucune copie.', e);
+    await p.onglet('regl'); await Promise.all([p.waitForEvent('download'), p.click('#bsave')]); await p.waitForTimeout(150); e = await etat(); verifie('copie faite : vert tout de suite', e === '|✓ Enregistré sur cet appareil seulement. Dernière copie : le 1 mai.', e);
+    e = await a('2030-05-31'); verifie('copie de 30 jours : vert', e.startsWith('|'), e); e = await a('2030-06-01'); verifie('copie de 31 jours : orange', e === 'old|✓ Enregistré sur cet appareil seulement. Dernière copie : le 1 mai.', e);
+    gh.fichier = null; await p.relie('bon-code', 'motdepasse'); e = await etat(); verifie('synchro active : pas de rappel', e.startsWith('|') && e.includes('synchronisé') && !e.includes('seulement'), e);
+    await p.click('#yoff'); await p.waitForTimeout(200); gh.fichier = null; e = await etat(); verifie('synchro retirée : le rappel revient', e.startsWith('old|'), e);
+    const v = await appareil({ comptes: false }); verifie('appli vide : pas d\'orange', (await v.locator('#st').getAttribute('class')) === '', await v.texte('#st'));
   });
   await etape('sauvegarde', async () => {
     const p = await appareil(); await p.onglet('regl'); await p.setInputFiles('#bfile', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') }); await p.waitForTimeout(150); verifie('mauvais fichier refusé', (await p.texte('#toast')).includes("n'est pas"));
